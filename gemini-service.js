@@ -28,7 +28,7 @@ const LOCAL_STORAGE_KEY = 'GEMINI_API_KEY';
  * and supports system instructions natively.
  * @constant {string}
  */
-const GEMINI_MODEL = 'gemini-1.5-flash';
+const GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
 
 /**
  * Hard timeout (milliseconds) applied to every generateContent call.
@@ -156,9 +156,9 @@ export function promptForApiKey() {
         /* ── Form submit handler ──────────────────────────────────────── */
         document.getElementById('api-key-form').addEventListener('submit', (e) => {
             e.preventDefault();
-            const input   = document.getElementById('api-key-input');
+            const input = document.getElementById('api-key-input');
             const errorEl = document.getElementById('api-key-error');
-            const key     = input ? input.value.trim() : '';
+            const key = input ? input.value.trim() : '';
 
             if (!key) {
                 errorEl.hidden = false;
