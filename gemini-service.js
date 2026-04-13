@@ -9,8 +9,11 @@
  */
 
 const GEMINI_API_ENDPOINT =
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-preview:generateContent';
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
 const LOCAL_STORAGE_KEY = 'GEMINI_API_KEY';
+
+/** Maximum milliseconds to wait for the Gemini API before aborting. */
+const REQUEST_TIMEOUT_MS = 10_000;
 
 // ─── API Key Management ────────────────────────────────────────────────────
 
@@ -131,10 +134,13 @@ async function ensureApiKey() {
  * Sends a user message to the Gemini API with venue-aware system
  * instructions derived from the live VenueContext data.
  *
+ * Includes a hard 10-second request timeout via AbortController and
+ * graceful fallback messages for server-side (5xx) failures.
+ *
  * @param {string} userMessage  - The user's raw chat message.
  * @param {object} venueContext - The VenueContext object from app.js.
  * @returns {Promise<string>}   - The model's text response.
- * @throws {Error}              - On network failure or non-OK HTTP status.
+ * @throws {Error}              - On timeout, network failure, or API error.
  */
 async function askVenueSync(userMessage, venueContext) {
     const apiKey = await ensureApiKey();
@@ -161,13 +167,46 @@ async function askVenueSync(userMessage, venueContext) {
         }
     };
 
-    const response = await fetch(`${GEMINI_API_ENDPOINT}?key=${apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody)
-    });
+    // ── 10-second hard timeout via AbortController ──────────────────────
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+    let response;
+    try {
+        response = await fetch(`${GEMINI_API_ENDPOINT}?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody),
+            signal: controller.signal
+        });
+    } catch (fetchErr) {
+        // AbortError means the request timed out
+        if (fetchErr.name === 'AbortError') {
+            throw new Error(
+                'The request to VenueSync AI timed out after 10 seconds. ' +
+                'Please check your connection and try again.'
+            );
+        }
+        // Any other network-level failure (offline, DNS, etc.)
+        throw new Error(
+            'Could not reach the VenueSync AI service. ' +
+            'Please check your internet connection and try again.'
+        );
+    } finally {
+        clearTimeout(timeoutId);
+    }
+
+    // ── HTTP error handling with graceful 5xx fallback ──────────────────
     if (!response.ok) {
+        // Server-side errors (500, 503, etc.) — give a friendly message
+        if (response.status >= 500) {
+            throw new Error(
+                'The VenueSync AI service is temporarily unavailable ' +
+                `(server error ${response.status}). Please try again in a moment.`
+            );
+        }
+
+        // Client-side errors (401, 403, 429, etc.) — surface the API detail
         const errPayload = await response.json().catch(() => ({}));
         const detail = errPayload?.error?.message || response.statusText;
         throw new Error(`Gemini API error (${response.status}): ${detail}`);
@@ -176,11 +215,12 @@ async function askVenueSync(userMessage, venueContext) {
     const data = await response.json();
 
     // Safely traverse the response structure
-    const text =
-        data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!text) {
-        throw new Error('Gemini returned an empty or unexpected response.');
+        throw new Error(
+            'VenueSync AI returned an empty response. Please rephrase your question.'
+        );
     }
 
     return text.trim();
