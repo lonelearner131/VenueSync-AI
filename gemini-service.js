@@ -9,7 +9,7 @@
  */
 
 const GEMINI_API_ENDPOINT =
-    'https://generativelanguage.googleapis.com/v1beta/models/gemma-4-26b-a4b-it:generatecontent';
+    'https://generativelanguage.googleapis.com/v1beta/models/gemma-4-26b-a4b-it:generateContent';
 const LOCAL_STORAGE_KEY = 'GEMINI_API_KEY';
 
 /** Maximum milliseconds to wait for the Gemini API before aborting. */
