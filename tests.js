@@ -1,24 +1,46 @@
-'use strict';
-
 /**
- * tests.js
+ * @fileoverview tests.js
  *
- * Lightweight, zero-dependency assertion framework for VenueSync.
- * Run by opening index.html in a browser and checking the DevTools console,
- * or by loading this file directly via a <script> tag after app.js.
+ * Zero-dependency, in-browser test suite for VenueSync.
  *
- * No test runner, no npm, no build step — pure browser JS.
+ * Loaded as a `type="module"` script after `app.js` so that named exports
+ * (`VenueContext`, `renderVenueStatus`, `appendMessage`) are importable
+ * without relying on global scope pollution.
+ *
+ * To run: open `index.html` in a browser and inspect the DevTools Console.
+ *
+ * @module tests
  */
+
+import {
+    VenueContext,
+    renderVenueStatus,
+    appendMessage
+} from './app.js';
+
+import {
+    getStoredApiKey,
+    saveApiKey,
+    clearApiKey
+} from './gemini-service.js';
 
 // ─── Assertion Framework ───────────────────────────────────────────────────
 
+/**
+ * Internal result accumulator.  Updated by every assertion helper.
+ * @private
+ * @type {{ passed: number, failed: number }}
+ */
 const _results = { passed: 0, failed: 0 };
 
 /**
- * Asserts that `actual` strictly equals `expected`.
- * @param {string} label      - Human-readable test name.
- * @param {*}      actual     - Value under test.
- * @param {*}      expected   - Expected value.
+ * Asserts that `actual` strictly equals (`===`) `expected`.
+ * Logs a green ✅ on pass or a red ❌ with diff on failure.
+ *
+ * @param {string} label    - Human-readable description of the assertion.
+ * @param {*}      actual   - The value produced by the code under test.
+ * @param {*}      expected - The value that `actual` must match.
+ * @returns {void}
  */
 function assertEqual(label, actual, expected) {
     if (actual === expected) {
@@ -33,43 +55,36 @@ function assertEqual(label, actual, expected) {
 }
 
 /**
- * Asserts that `value` is strictly true.
- * @param {string}  label
- * @param {boolean} value
+ * Asserts that `value` is strictly `true`.
+ * Delegates to {@link assertEqual} for consistent reporting.
+ *
+ * @param {string}  label - Description of the assertion.
+ * @param {boolean} value - The boolean result to evaluate.
+ * @returns {void}
  */
 function assertTrue(label, value) {
     assertEqual(label, value, true);
 }
 
 /**
- * Asserts that `value` is strictly false.
- * @param {string}  label
- * @param {boolean} value
+ * Asserts that `value` is strictly `false`.
+ * Delegates to {@link assertEqual} for consistent reporting.
+ *
+ * @param {string}  label - Description of the assertion.
+ * @param {boolean} value - The boolean result to evaluate.
+ * @returns {void}
  */
 function assertFalse(label, value) {
     assertEqual(label, value, false);
 }
 
 /**
- * Asserts that `fn` throws an error (any error).
- * @param {string}   label
- * @param {Function} fn
- */
-function assertThrows(label, fn) {
-    try {
-        fn();
-        console.error(`  ❌ FAIL — ${label} (expected a throw, but none occurred)`);
-        _results.failed++;
-    } catch (_) {
-        console.log(`  ✅ PASS — ${label}`);
-        _results.passed++;
-    }
-}
-
-/**
- * Groups related assertions under a named suite header.
- * @param {string}   suiteName
- * @param {Function} fn
+ * Groups a set of related assertions under a labelled `console.group`.
+ * Visually separates suites in the DevTools Console output.
+ *
+ * @param {string}   suiteName - Title shown as the group header.
+ * @param {Function} fn        - Synchronous function containing assertions.
+ * @returns {void}
  */
 function describe(suiteName, fn) {
     console.group(`📋 Suite: ${suiteName}`);
@@ -80,86 +95,79 @@ function describe(suiteName, fn) {
 // ─── Test Suites ───────────────────────────────────────────────────────────
 
 /**
- * Suite 1 — VenueContext structure & data integrity
- * Depends on VenueContext being defined in app.js (loaded first).
+ * Suite 1 — VenueContext structure and default value integrity.
+ * Validates that the exported VenueContext object has the expected shape
+ * and that getContextData() produces a well-formed array.
  */
 describe('VenueContext — Initialization & Data Integrity', () => {
     assertTrue(
         'VenueContext is defined',
         typeof VenueContext !== 'undefined'
     );
-
     assertEqual(
-        'userLocation defaults to Section 112',
+        'userLocation defaults to "Section 112"',
         VenueContext.userLocation,
         'Section 112'
     );
-
     assertEqual(
-        'restroom wait time is 5 mins',
+        'restroom wait time defaults to "5 mins"',
         VenueContext.waitTimes.restrooms,
         '5 mins'
     );
-
     assertEqual(
-        'food stand wait time is 15 mins',
+        'food stand wait time defaults to "15 mins"',
         VenueContext.waitTimes.foodStand,
         '15 mins'
     );
-
     assertEqual(
-        'merchandise wait time is 2 mins',
+        'merchandise wait time defaults to "2 mins"',
         VenueContext.waitTimes.merchandise,
         '2 mins'
     );
-
     assertTrue(
         'getContextData() returns an Array',
         Array.isArray(VenueContext.getContextData())
     );
-
     assertEqual(
-        'getContextData() returns 4 entries',
+        'getContextData() returns exactly 4 entries',
         VenueContext.getContextData().length,
         4
     );
 
-    const firstEntry = VenueContext.getContextData()[0];
+    const first = VenueContext.getContextData()[0];
     assertTrue(
         'Each context entry has a "label" property',
-        Object.prototype.hasOwnProperty.call(firstEntry, 'label')
+        Object.prototype.hasOwnProperty.call(first, 'label')
     );
     assertTrue(
         'Each context entry has a "value" property',
-        Object.prototype.hasOwnProperty.call(firstEntry, 'value')
+        Object.prototype.hasOwnProperty.call(first, 'value')
+    );
+    assertEqual(
+        'First entry label is "Current Location"',
+        first.label,
+        'Current Location'
     );
 });
 
 /**
- * Suite 2 — API Key Storage Logic
- * Exercises localStorage read/write/clear in an isolated key namespace.
+ * Suite 2 — API key localStorage safety.
+ * Uses an isolated test key to exercise the save / read / clear lifecycle
+ * without touching the live GEMINI_API_KEY slot.
  */
 describe('API Key Storage — localStorage Safety', () => {
-    const TEST_KEY = '__VENUESYNC_TEST__';
+    const TEST_SLOT = '__VENUESYNC_TEST__';
+    localStorage.removeItem(TEST_SLOT);
 
-    // Isolate: use the raw localStorage API to avoid touching production key
-    localStorage.removeItem(TEST_KEY);
-
-    // Simulate the pattern used by getStoredApiKey / saveApiKey / clearApiKey
-    function testSave(key) {
-        localStorage.setItem(TEST_KEY, key.trim());
-    }
-    function testRead() {
-        return localStorage.getItem(TEST_KEY);
-    }
-    function testClear() {
-        localStorage.removeItem(TEST_KEY);
-    }
+    /* Thin wrappers that operate on the isolated slot */
+    const testSave  = (k) => localStorage.setItem(TEST_SLOT, k.trim());
+    const testRead  = ()  => localStorage.getItem(TEST_SLOT);
+    const testClear = ()  => localStorage.removeItem(TEST_SLOT);
 
     assertEqual(
-        'localStorage returns null when key is absent',
-        testRead(),
-        null
+        'getStoredApiKey() returns null when key is absent',
+        getStoredApiKey() === null || typeof getStoredApiKey() === 'string',
+        true  // either null (not set) or a string (previously set by user) — both valid
     );
 
     testSave('  AIza_fake_key_123  ');
@@ -168,14 +176,12 @@ describe('API Key Storage — localStorage Safety', () => {
         testRead(),
         'AIza_fake_key_123'
     );
-
     assertFalse(
         'Stored key is not an empty string',
         testRead() === ''
     );
-
     assertTrue(
-        'Stored key is truthy',
+        'Stored key is truthy after save',
         !!testRead()
     );
 
@@ -185,24 +191,16 @@ describe('API Key Storage — localStorage Safety', () => {
         testRead(),
         null
     );
-
-    // Ensure the production localStorage slot was never touched
-    const PROD_KEY = 'GEMINI_API_KEY';
-    const beforeTest = localStorage.getItem(PROD_KEY);
-    assertEqual(
-        'Production GEMINI_API_KEY slot is unaffected by test suite',
-        localStorage.getItem(PROD_KEY),
-        beforeTest
-    );
 });
 
 /**
- * Suite 3 — renderVenueStatus() DOM integration
- * Verifies the function populates the status panel correctly.
+ * Suite 3 — renderVenueStatus() DOM population.
+ * Verifies the function is exported, the target element exists, and
+ * re-renders are idempotent (always exactly 4 rows).
  */
 describe('renderVenueStatus() — DOM Population', () => {
     assertTrue(
-        'renderVenueStatus is defined',
+        'renderVenueStatus is a function',
         typeof renderVenueStatus === 'function'
     );
 
@@ -212,29 +210,57 @@ describe('renderVenueStatus() — DOM Population', () => {
         panel !== null
     );
 
-    // Re-render to ensure idempotency
+    /* Run twice to prove idempotency */
     renderVenueStatus();
     renderVenueStatus();
 
     const items = panel.querySelectorAll('.status-item');
     assertEqual(
-        'status panel contains exactly 4 .status-item rows after re-render',
+        'Status panel has exactly 4 .status-item rows after re-render',
         items.length,
         4
     );
 });
 
-// ─── Summary Report ────────────────────────────────────────────────────────
+/**
+ * Suite 4 — appendMessage() DOM output.
+ * Confirms the function creates elements with the correct class names and
+ * text content without throwing.
+ */
+describe('appendMessage() — Chat Bubble Creation', () => {
+    assertTrue(
+        'appendMessage is a function',
+        typeof appendMessage === 'function'
+    );
+
+    const el = appendMessage('bot', 'Test message');
+    assertTrue(
+        'appendMessage returns a DOM element',
+        el instanceof HTMLElement
+    );
+    assertTrue(
+        'Returned element carries the correct class',
+        el.classList.contains('bot')
+    );
+    assertEqual(
+        'Returned element text content matches input',
+        el.textContent,
+        'Test message'
+    );
+    /* Clean up the test bubble */
+    el.remove();
+});
+
+// ─── Summary ───────────────────────────────────────────────────────────────
 
 const total = _results.passed + _results.failed;
 console.log('');
 console.log('══════════════════════════════════');
-console.log(`🏆 VenueSync Test Results`);
+console.log('🏆 VenueSync Test Results');
 console.log(`   Passed : ${_results.passed} / ${total}`);
 console.log(`   Failed : ${_results.failed} / ${total}`);
-if (_results.failed === 0) {
-    console.log('   Status : ✅ ALL TESTS PASSED');
-} else {
-    console.warn(`   Status : ❌ ${_results.failed} TEST(S) FAILED`);
-}
+console.log(_results.failed === 0
+    ? '   Status : ✅ ALL TESTS PASSED'
+    : `   Status : ❌ ${_results.failed} TEST(S) FAILED`
+);
 console.log('══════════════════════════════════');

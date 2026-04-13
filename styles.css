@@ -77,6 +77,21 @@ header h1 {
     font-weight: bold;
 }
 
+/* Google Maps embed container */
+.map-container {
+    margin-top: 1.5rem;
+    border-top: 1px solid var(--border-color);
+    padding-top: 1rem;
+}
+
+.map-heading {
+    font-size: 0.9rem;
+    color: var(--accent-color);
+    margin-bottom: 0.5rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
 /* Chat Section */
 .assistant-panel {
     flex: 2;
