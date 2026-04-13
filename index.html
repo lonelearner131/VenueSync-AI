@@ -3,14 +3,46 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Vanilla JS Hackathon Project">
-    <title>Hackathon Project</title>
+    <meta name="description" content="VenueSync Assistant - Live Venue Navigation">
+    <title>VenueSync Assistant</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <main>
-        <h1>Welcome to the Hackathon</h1>
+    <header>
+        <h1>VenueSync</h1>
+        <p>Live Navigation & Assistant</p>
+    </header>
+    
+    <main class="layout-container">
+        <!-- Live Venue Status Panel -->
+        <aside class="venue-status" aria-labelledby="status-heading">
+            <h2 id="status-heading">Live Venue Status</h2>
+            <div id="status-content" aria-live="polite">
+                <!-- Dynamically populated by JS -->
+            </div>
+        </aside>
+
+        <!-- Chat Interface Panel -->
+        <section class="assistant-panel" aria-labelledby="assistant-heading">
+            <h2 id="assistant-heading">VenueSync Assistant</h2>
+            <div class="chat-window" id="chat-window" role="log" aria-live="polite">
+                <!-- Chat messages will appear here -->
+                <p class="chat-message bot">Hello! How can I help you navigate the venue today?</p>
+            </div>
+            
+            <form class="chat-form" id="chat-form">
+                <input 
+                    type="text" 
+                    id="chat-input" 
+                    placeholder="Ask about restrooms, food..." 
+                    aria-label="Message for VenueSync assistant"
+                    required
+                />
+                <button type="submit" aria-label="Send message">Send</button>
+            </form>
+        </section>
     </main>
+
     <script src="app.js"></script>
 </body>
 </html>
