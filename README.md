@@ -32,7 +32,7 @@ This project was built under a strict **< 1 MB repository constraint** for the h
 | No `node_modules` | Zero npm dependencies. Nothing to install. |
 | No build tools | No Webpack, Vite, Rollup, or Babel. Files are served as-is. |
 | No frameworks | No React, Vue, or Angular. Pure browser APIs only. |
-| No CDN bloat | Zero external script or stylesheet tags in HTML. |
+| No CDN bloat | No CSS frameworks or UI libraries. The Gemini SDK is loaded via `esm.run` (a standard ES module CDN) — no npm install, no bundler. |
 | Strict `.gitignore` | Blocks `node_modules/`, `.env`, `.DS_Store`, OS cruft, and IDE folders. |
 
 Run `git count-objects -vH` at any time to verify the true repository size remains well under the limit.
@@ -62,7 +62,9 @@ askVenueSync(userMessage, VenueContext) in gemini-service.js
       ↓
 ensureApiKey() → reads localStorage (or triggers modal)
       ↓
-fetch() to Gemini REST API with 10s AbortController timeout
+new GoogleGenerativeAI(key).getGenerativeModel('gemini-1.5-flash')
+      ↓
+model.generateContent(userMessage)  ← official SDK call, 10s Promise.race timeout
       ↓
 Response text appended to chat window DOM
 ```
@@ -93,27 +95,50 @@ VenueSync targets **WCAG 2.1 AA** compliance throughout:
 
 ## Getting Started
 
-No installation is required.
+No npm install, no build step, no node_modules.
 
-1. **Clone the repository**
-   ```bash
-   git clone <your-repo-url>
-   cd VenueSync-AI
-   ```
+> [!IMPORTANT]
+> Because the app uses **ES modules** (`import`/`export`), it **must** be served
+> over `http://` — not opened directly from disk as a `file://` URL.
+> Opening `index.html` by double-clicking it will silently block all module
+> imports and the chat form will appear to do nothing (page reload with no AI response).
 
-2. **Open `index.html` in any modern browser**
-   ```bash
-   # macOS / Linux
-   open index.html
+### Step 1 — Clone
 
-   # Windows
-   start index.html
-   ```
-   > There is no dev server, no build step, and nothing to install.
+```bash
+git clone https://github.com/lonelearner131/VenueSync-AI.git
+cd VenueSync-AI
+```
 
-3. **Enter your Gemini API Key** when the modal appears (see below).
+### Step 2 — Start a local server (pick one)
 
-4. **Start chatting** — ask about restrooms, food stands, wait times, or your location.
+**Python 3** (recommended — zero install on most systems)
+```bash
+python -m http.server 5500
+```
+
+**Python 2** (legacy fallback)
+```bash
+python -m SimpleHTTPServer 5500
+```
+
+**VS Code** — install the [Live Server](https://marketplace.visualstudio.com/items?itemName=ritwickdey.LiveServer) extension and click **Go Live** in the status bar.
+
+### Step 3 — Open in browser
+
+```
+http://localhost:5500
+```
+
+> Do **not** use `file:///…/index.html` — ES module imports will be blocked by the browser's CORS policy.
+
+### Step 4 — Enter your Gemini API Key
+
+A secure modal will appear on first load. Paste your key and click **Save & Continue**.
+
+### Step 5 — Start chatting
+
+Ask about restrooms, food stand wait times, merchandise, or your current section.
 
 ---
 
@@ -126,7 +151,7 @@ On the first visit (or after clearing site data), VenueSync detects that no key 
 1. The modal prompts you to paste your Gemini API key.
 2. The input field uses `type="password"` — the key is masked on screen.
 3. On submission, the key is saved to **`localStorage`** in your browser under the key `GEMINI_API_KEY`.
-4. The key travels from your browser **directly to Google's API** in each `fetch` request — it is never proxied, logged, or sent to any third-party server.
+4. The key is passed to the **official `@google/generative-ai` SDK** (loaded via `esm.run`) which communicates directly with Google's API — it is never proxied, logged, or sent anywhere else.
 5. The modal will not appear again in the same browser profile. To reset, open DevTools → Application → Local Storage → delete `GEMINI_API_KEY`.
 
 > **For hackathon evaluators**: Simply paste your key when prompted. The modal is fully keyboard-accessible and screen-reader-friendly.
@@ -139,9 +164,10 @@ VenueSync ships with an in-browser, zero-dependency test suite in `tests.js`.
 
 To run:
 
-1. Open `index.html` in a browser.
-2. Open **DevTools → Console** (`F12` or `Cmd+Option+I`).
-3. The test suite runs automatically on page load and prints a full report:
+1. Start the local HTTP server (see Getting Started above).
+2. Open `http://localhost:5500` in a browser.
+3. Open **DevTools → Console** (`F12` or `Cmd+Option+I`).
+4. The test suite runs automatically on page load and prints a full report:
 
 ```
 📋 Suite: VenueContext — Initialization & Data Integrity
@@ -169,7 +195,7 @@ To run:
 VenueSync-AI/
 ├── index.html          ← Accessible semantic HTML5 shell
 ├── styles.css          ← Vanilla CSS design system (dark mode, high contrast)
-├── gemini-service.js   ← API key modal + Gemini fetch client
+├── gemini-service.js   ← API key modal + official Gemini SDK client (ES module)
 ├── app.js              ← VenueContext + chat controller + DOM renderer
 ├── tests.js            ← Zero-dependency in-browser test suite
 ├── .gitignore          ← Strict exclusions (no env, no OS files, no deps)
